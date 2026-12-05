@@ -186,7 +186,7 @@ void charger_enable_charge(int current) {
   // input limit 1
   mps_reg_limits.input_i_limit1 = current_limit;
   // 2A max charge current, assumes 4000mAh cells.
-  mps_reg_limits.charge_current = 10;
+  mps_reg_limits.charge_current = 2000 / 50;
   mps_write_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_read_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_write_byte(0x0f, current_limit); // Input Limit 2
@@ -206,8 +206,9 @@ void charger_disable_charge() {
   mps_write_byte(MPS_REG_CONFIG0, mps_reg_config.config0.reg_byte);
 
   // set all current limits to 500mA (should always be safe)
-  int current_limit = 10;
+  int current_limit = 500 / 50;
   mps_reg_limits.input_i_limit1 = current_limit;
+  mps_reg_limits.charge_current = 100 / 50;
   mps_write_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_read_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_write_byte(0x0f, current_limit); // Input Limit 2
@@ -423,25 +424,25 @@ void charger_dump(battery_info_s *batinfo) {
     float adc_ntc_v = mps_word_to_ntc(mps_read_word(0x40));
 
     printf("[charger_info]\n");
-    printf("status = 0x%x ", mps_reg_status.status.reg_byte);
+    printf("status = 0x%x\n", mps_reg_status.status.reg_byte);
     printf("fault = 0x%x\n", mps_reg_status.fault.reg_byte);
 
-    printf("adc_bat_v = %f ", adc_bat_v);
-    printf("adc_sys_v = %f ", adc_sys_v);
+    printf("adc_bat_v = %f\n", adc_bat_v);
+    printf("adc_sys_v = %f\n", adc_sys_v);
     printf("bat_full_v = 0x%d\n", mps_reg_limits.reg04.v_batt_reg);
 
     printf("adc_charge_c = %f\n", adc_charge_c);
-    printf("adc_input_v = %f ", adc_input_v);
+    printf("adc_input_v = %f\n", adc_input_v);
     printf("adc_input_i = %f\n", adc_input_i);
     printf("adc_temp = %f\n", adc_temp);
-    printf("adc_sys_pwr = %f ", adc_sys_pwr);
+    printf("adc_sys_pwr = %f\n", adc_sys_pwr);
     printf("adc_discharge_c = %f\n", adc_discharge_c);
     printf("adc_ntc_v = %f\n", adc_ntc_v);
 
-    printf("input_i_limit1 = 0x%x ", mps_reg_limits.input_i_limit1);
+    printf("input_i_limit1 = 0x%x\n", mps_reg_limits.input_i_limit1);
     printf("input_v_limit = 0x%x\n", mps_reg_limits.input_v_limit);
 
-    printf("charge_c = 0x%x ", mps_reg_limits.charge_current);
+    printf("charge_c = 0x%x\n", mps_reg_limits.charge_current);
     printf("precharge_c = 0x%x\n", mps_reg_limits.reg03.i_pre);
   }
 }
