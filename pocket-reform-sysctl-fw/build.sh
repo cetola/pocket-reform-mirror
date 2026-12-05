@@ -3,4 +3,4 @@
 set -exu
 
 cmake -B build -S.
-cmake --build build
+cmake --build build -j$(nproc)
