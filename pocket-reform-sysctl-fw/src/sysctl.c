@@ -22,7 +22,8 @@
 #include "spi_com.h"
 #include "uart_com.h"
 #include "hwapi_pocket.h"
-#include "hardware/rosc.h"
+#include "forward_uart.h"
+//#include "hardware/rosc.h"
 
 static uint8_t mps_fault_last = 0;
 static battery_info_s battery_info = {0};
@@ -186,13 +187,15 @@ void charger_enable_charge(int current) {
   // input limit 1
   mps_reg_limits.input_i_limit1 = current_limit;
   // 2A max charge current, assumes 4000mAh cells.
-  mps_reg_limits.charge_current = 2000 / 50;
+  // FIXME: on vector, limit to 1A because of excess heat
+  mps_reg_limits.charge_current = 1000 / 50;
   mps_write_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_read_buf(MPS_REGSTART_LIMITS, sizeof(mps_reg_limits.all_regs), mps_reg_limits.all_regs);
   mps_write_byte(0x0f, current_limit); // Input Limit 2
 
   mps_reg_config.config0.chg_en = 1;
-  mps_reg_config.config0.ntc_gcomp_sel = 0;  // disable OTG pin
+  // FIXME on vector, enable OTG
+  mps_reg_config.config0.ntc_gcomp_sel = 1;
   mps_reg_config.config0.susp_en = 0;
   mps_write_byte(MPS_REG_CONFIG0, mps_reg_config.config0.reg_byte);
   mps_fault_last = 0;
@@ -288,6 +291,7 @@ void gauge_tick(battery_info_s *batinfo) {
   if (batinfo->charge_percentage >= 98) {
     batinfo->charge_percentage = 100;
   }
+
   batinfo->cell1_volts = cell1;
   batinfo->cell2_volts = cell2;
   batinfo->time_to_empty = rep_time_to_empty;
@@ -375,7 +379,9 @@ void gauge_tick(battery_info_s *batinfo) {
   }
 
   if (status & 0x0002) {
-    printf("# POR, clearing status\n");
+    if (batinfo->print_pack_info) {
+      printf("# [max17320] POR, clearing status\n");
+    }
     max_write_word(0x61, 0x0000);
     max_write_word(0x61, 0x0000);
     max_write_word(0x00, status & (~0x0002));
@@ -494,6 +500,22 @@ void som_power_indication() {
 }
 
 void set_usb_mode(int port, int mode) {
+#if PLATFORM == PLATFORM_VECTOR
+  if (port == 0) {
+    switch (mode) {
+    case 0:
+      // usb: sysctl external (default when off)
+      usb_host_5v_set(0, 0);
+      gpio_ext_disable(7);
+      break;
+    case 1:
+      // usb2: normal usb host, sysctl internal (default when on)
+      usb_host_5v_set(0, 1);
+      gpio_ext_enable(7);
+      break;
+    }
+  }
+#else
   if (port == 1) {
     switch (mode) {
     case 0:
@@ -534,6 +556,7 @@ void set_usb_mode(int port, int mode) {
       break;
     }
   }
+#endif
 }
 
 void turn_som_power_on_v20() {
@@ -579,7 +602,11 @@ void turn_som_power_on_v20() {
 
   // Connect SC internally to SoC
   // USB port 2 becomes USB host
+#if PLATFORM == PLATFORM_VECTOR
+  set_usb_mode(0, 1);
+#else
   set_usb_mode(1, 1);
+#endif
 
   // has an effect only on dispv2
   set_display_backlight(30);
@@ -625,8 +652,13 @@ void turn_som_power_off_v20() {
 
   som_power_indication();
 
+#if PLATFORM == PLATFORM_VECTOR
+  set_usb_mode(0, 0);
+  // TODO: automatically enable uart fwd?
+#else
   // Expose SC as device on USB port 2
   set_usb_mode(1, 0);
+#endif
 }
 
 void turn_som_power_on() {
@@ -722,22 +754,22 @@ void turn_som_power_off() {
 
 void som_wake() {
   // reset the display before wakeup
-  gpio_ext_disable(GPIO_EXT_DISP_RESET_N);
-  busy_wait_us(20*1000);
-  gpio_ext_enable(GPIO_EXT_DISP_RESET_N);
+  //gpio_ext_disable(GPIO_EXT_DISP_RESET_N);
+  //busy_wait_us(20*1000);
+  //gpio_ext_enable(GPIO_EXT_DISP_RESET_N);
 
   gpio_set_dir(PIN_SOM_WAKE, GPIO_OUT);
   gpio_put(PIN_SOM_WAKE, 1);
-  busy_wait_us(5*1000);
+  busy_wait_us(10*1000);
   gpio_put(PIN_SOM_WAKE, 0);
-  busy_wait_us(5*1000);
-  gpio_put(PIN_SOM_WAKE, 1);
+  busy_wait_us(10*1000);
   gpio_set_dir(PIN_SOM_WAKE, GPIO_IN);
 }
 
 // reset register
 #define AIRCR (*((volatile uint32_t*)(PPB_BASE + 0x0ED0C)))
 
+#if PLATFORM == PLATFORM_POCKET
 // mostly adapted from pico-extras/src/rp2_common/pico_sleep/sleep.c
 void enter_powersave(void) {
   printf("# [enter_powersave]\n");
@@ -797,10 +829,24 @@ void enter_powersave(void) {
     __wfi();
   }
 }
+#else
+void enter_powersave(void) {
+}
+#endif
+
+void plat_set_dp_hpd([[maybe_unused]] int val) {
+#if PLATFORM == PLATFORM_POCKET
+  gpio_put(PIN_V20_DP_HPD, val);
+#endif
+}
 
 static int global_mb_version = 1;
 int mb_version() {
+#if PLATFORM == PLATFORM_VECTOR
+  return 3;
+#else
   return global_mb_version;
+#endif
 }
 
 void setup_gpios() {
@@ -936,8 +982,10 @@ void setup() {
   tusb_init();
   reform_stdio_usb_init();
 
+#if PLATFORM == PLATFORM_POCKET
   printf("# [reset] cause: %#.8x\n", (uint16_t)vreg_and_chip_reset_hw->chip_reset);
   printf("# [reset] magic: %#.8x%.8x\n", (uint16_t)watchdog_hw->scratch[2], (uint16_t)watchdog_hw->scratch[3]);
+#endif
 
   if (mb_version() >= 2) {
     /*if (!gpio_ext_setup(!syscon_warm_boot())) {
@@ -1166,12 +1214,20 @@ void usb_host_5v_set(int port, int enable) {
     mps_write_byte(MPS_REG_CONFIG0, mps_reg_config.config0.reg_byte);
 #endif
   } else if (mb_version() >= 2) {
-    //printf("# [usb_host_5v_enable]\n");
+    // FIXME VECTOR SPECIFIC
+#if PLATFORM == PLATFORM_VECTOR
+    if (port == 0) {
+      printf("# [usb_host_5v_enable]\n");
+      mps_reg_config.config0.otg_en = enable;
+      mps_write_byte(MPS_REG_CONFIG0, mps_reg_config.config0.reg_byte);
+    }
+#else
     if (port == 1) {
       gpio_put(PIN_USB_SRC2_ENABLE, enable);
     } else {
       gpio_put(PIN_USB_SRC1_ENABLE, enable);
     }
+#endif
   }
 }
 
@@ -1188,7 +1244,11 @@ void loop() {
 
 #ifdef ACM_ENABLED
   // handle commands over USB serial
-  handle_usb_commands();
+  if (get_forward_uart_mode()) {
+    forward_soc_uart();
+  } else {
+    handle_usb_commands();
+  }
 #endif
 
   // for SPI CS signal debugging
@@ -1300,9 +1360,13 @@ int main() {
   cli_init(&cli_ctx_usb);
 #endif
 
+#if PLATFORM == PLATFORM_VECTOR
+  hwapi_set_usb_mode(0, 0);
+#else
   // by default, present sysctl usb to SoC USB internally
   hwapi_set_usb_mode(0, 1);
   hwapi_set_usb_mode(1, 1);
+#endif
 
   gpio_set_irq_enabled_with_callback(PIN_SOM_SS0, GPIO_IRQ_EDGE_FALL|GPIO_IRQ_EDGE_RISE, true, &spi_commands_task);
 

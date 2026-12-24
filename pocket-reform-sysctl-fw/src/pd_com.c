@@ -70,7 +70,8 @@ union pd_msg tx;
 static int tx_id_count = 0;
 union pd_msg rx_msg;
 unsigned int requested_current = 0; // in 1mA units
-static unsigned int max_voltage_requested = 20;
+// FIXME experimental lower voltage on vector, test effects on heat
+static unsigned int max_voltage_requested = 12;
 static int source_pdo_accept_sent = 0;
 static int source_pdo_ready_sent = 0;
 static int source_pdo_ready_acked = 0;
@@ -267,10 +268,12 @@ static void pd_set_fusb_switches() {
       // 2.6V
       mdac_setting = 0b111101;
     }
+	// FIXME vector testing
     usb_host_5v_set(0,1);
   } else {
     meas_vbus = 1;
     mdac_setting = 0b110100;
+	// FIXME vector testing
     usb_host_5v_set(0,0);
   }
 
@@ -527,7 +530,8 @@ static bool pd_handle_vdm_response() {
         printf("# [pd]   vdm: DP status_update, HPD: %d\n", hpd);
         if (mb_version() >= 2) {
           printf("# [pd]   [displayport] set HPD = %d\n", hpd);
-          gpio_put(PIN_V20_DP_HPD, hpd);
+          plat_set_dp_hpd(hpd);
+          //gpio_put(PIN_V20_DP_HPD, hpd);
         }
       }
       else if (vdm_type == PD_VDM_USBPD_DP_CONFIGURE) {
@@ -662,7 +666,8 @@ static bool pd_handle_vdm_request() {
 
       if (mb_version() >= 2) {
         printf("# [pd]   [displayport] set HPD = %d\n", hpd_state);
-        gpio_put(PIN_V20_DP_HPD, hpd_state);
+        plat_set_dp_hpd(hpd_state);
+        //gpio_put(PIN_V20_DP_HPD, hpd_state);
       }
       return true;
 
@@ -691,7 +696,8 @@ static bool pd_handle_vdm_request() {
       send_vdm((0xff01 << PD_VSID__SHIFT) | PD_VDM_HEADER_STRUCTURED | PD_VDM_HEADER_TYPE_ACK | PD_VDM_USBPD_ATTENTION, 0);
       if (mb_version() >= 2) {
         printf("# [pd]   [displayport] set HPD = %d\n", hpd_state2);
-        gpio_put(PIN_V20_DP_HPD, hpd_state2);
+        plat_set_dp_hpd(hpd_state2);
+        //gpio_put(PIN_V20_DP_HPD, hpd_state2);
       }
       return true;
 
@@ -1117,7 +1123,8 @@ bool pd_tick(battery_info_s* battery_info) {
 
     if (mb_version() >= 2) {
       printf("# [pd]   [displayport] set HPD = 0\n");
-      gpio_put(PIN_V20_DP_HPD, 0);
+      //gpio_put(PIN_V20_DP_HPD, 0);
+      plat_set_dp_hpd(0);
     }
 
     // TODO naming

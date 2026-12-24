@@ -5,6 +5,7 @@
 #include "cli.h"
 // TODO: move battery_info_s to pocket specific file?
 #include "ext_gpio.h"
+#include "forward_uart.h"
 #include "hardware/timer.h"
 #include "sysctl.h"
 #include <stdint.h>
@@ -141,9 +142,10 @@ uint64_t hwapi_set_gpio([[maybe_unused]] struct cli_context* ctx, uint64_t id, u
     }
     if (mb_version() >= 2) {
       if (high) {
-        gpio_ext_enable(GPIO_EXT_DISP_RESET_N);
+        //gpio_ext_enable(GPIO_EXT_DISP_RESET_N);
       } else {
-        gpio_ext_disable(GPIO_EXT_DISP_RESET_N);
+		// FIXME test
+        //gpio_ext_disable(GPIO_EXT_DISP_RESET_N);
       }
     }
     if (get_display_v2_backlight_unlocked()) {
@@ -273,17 +275,17 @@ uint64_t hwapi_soc_wake([[maybe_unused]] struct cli_context* ctx) {
 
 /* prepare SoC suspend by turning off unneeded power sources */
 uint64_t hwapi_soc_pre_suspend([[maybe_unused]] struct cli_context* ctx) {
-  gpio_ext_disable(GPIO_EXT_HUB_PWR_EN);
-  gpio_ext_disable(GPIO_EXT_3V3_EN);
-  gpio_ext_disable(GPIO_EXT_DISP_BL_PWR_EN);
+  //gpio_ext_disable(GPIO_EXT_HUB_PWR_EN);
+  //gpio_ext_disable(GPIO_EXT_3V3_EN);
+  //gpio_ext_disable(GPIO_EXT_DISP_BL_PWR_EN);
   // TODO mb1 support!
   return 1;
 }
 
 uint64_t hwapi_soc_post_suspend([[maybe_unused]] struct cli_context* ctx) {
-  gpio_ext_enable(GPIO_EXT_3V3_EN);
-  gpio_ext_enable(GPIO_EXT_HUB_PWR_EN);
-  gpio_ext_enable(GPIO_EXT_DISP_BL_PWR_EN);
+  //gpio_ext_enable(GPIO_EXT_3V3_EN);
+  //gpio_ext_enable(GPIO_EXT_HUB_PWR_EN);
+  //gpio_ext_enable(GPIO_EXT_DISP_BL_PWR_EN);
   // TODO mb1 support!
   return 1;
 }
@@ -358,6 +360,11 @@ void hwapi_pd_set_force_sink([[maybe_unused]] struct cli_context* ctx, uint64_t 
   pd_set_force_sink(!!force);
 }
 
+void hwapi_set_uart_forwarding([[maybe_unused]] struct cli_context* ctx, uint64_t on) {
+  // TODO global mode flags?
+  set_forward_uart_mode(!!on);
+}
+
 void hwapi_pocket_init(battery_info_s *binfo) {
   battery_info = binfo;
 
@@ -383,6 +390,7 @@ void hwapi_pocket_init(battery_info_s *binfo) {
   cli_add_func("soc-wake", hwapi_soc_wake, 0, CLI_TYPE_UINT64);
   cli_add_func("soc-susp", hwapi_soc_pre_suspend, 0, CLI_TYPE_UINT64);
   cli_add_func("soc-psus", hwapi_soc_post_suspend, 0, CLI_TYPE_UINT64);
+  cli_add_func("uart-fwd", hwapi_set_uart_forwarding, 1, CLI_TYPE_VOID);
   cli_add_func("pwrsave\0", enter_powersave, 0, CLI_TYPE_VOID);
   cli_add_func("vdm\0\0\0\0\0", hwapi_vdm, 2, CLI_TYPE_VOID);
   cli_add_func("vdm2\0\0\0\0", hwapi_vdm2, 2, CLI_TYPE_VOID);

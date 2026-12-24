@@ -30,9 +30,10 @@ add_executable(${PROJECT}
 	src/spi_com.c
 	src/uart_com.c
 	src/pd_com.c
-  src/cli.c
-  src/hwapi_pocket.c
+	src/cli.c
+	src/hwapi_pocket.c
 	src/usb_descriptors.c
+	src/forward_uart.c
 	"${CMAKE_CURRENT_BINARY_DIR}/inc-generated/ds20-descriptor.h"
 	"${SHARED_FW_SRC}/reset_interface.c"
 	"${SHARED_FW_SRC}/reform_stdio_usb.c"
@@ -48,9 +49,7 @@ target_link_libraries(${PROJECT}
 	pico_stdlib
 	hardware_i2c
 	hardware_spi
-	hardware_rtc
 	hardware_pwm
-	hardware_sleep
 	pico_stdio
 	pico_time
 	pico_unique_id

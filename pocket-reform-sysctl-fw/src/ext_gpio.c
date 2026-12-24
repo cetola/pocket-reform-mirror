@@ -63,6 +63,7 @@ bool gpio_ext_uswitch_disable(uint8_t bit) {
 }
 
 bool gpio_ext_setup(bool reset) {
+	// TODO: different mapping for vector
   /*
     7: USWITCH_OFF
     6: PCIE_PWR_EN
